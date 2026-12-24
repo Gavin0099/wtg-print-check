@@ -1,0 +1,95 @@
+﻿<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>PDF 列印路徑測試</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f8f4e8;color:#192b22;font:18px/1.55 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:16px}h1{font-size:1.6rem}h2{font-size:1.2rem}section,.card{background:#fffdf6;border:1px solid #9aaa9a;border-radius:8px;padding:16px;margin:16px 0}button,.external{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;background:#174c35;color:white;border:0;border-radius:5px;font:inherit;text-decoration:none;cursor:pointer;max-width:100%}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #ba641a;outline-offset:3px}fieldset{border:0;padding:0;margin:16px 0 0}label.choice{display:flex;align-items:center;min-height:48px;gap:10px}input[type=radio]{width:22px;height:22px;flex:none}textarea{width:100%;min-height:240px;font:16px/1.4 monospace;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.print-sheet{display:none}@media print{body{background:white;color:black}main{display:none}.print-sheet{display:block;padding:20mm;font:18pt sans-serif;border:1px solid black}}
+</style></head><body><main><h1>PDF 列印路徑測試</h1><p>這是測試頁，內容是假的，不會上傳任何資料。</p><p>請依序測試並記錄看到的畫面。測試 3 會離開此頁；請最後測試。按返回時，若瀏覽器沒有還原頁面，結果就會消失。</p><section><h2>環境偵測</h2><pre id="environment"></pre></section><div id="cards"></div><section><h2>測試結果</h2><label for="report">文字報告</label><textarea id="report" readonly></textarea><button id="copy" type="button">複製結果</button><p id="copy-status" aria-live="polite"></p></section></main><div class="print-sheet">系統列印測試頁<br>這是假的測試內容。</div><script>
+'use strict';
+(function () {
+  const encoder = new TextEncoder();
+  function makePdf() {
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+    ];
+    for (let i = 1; i <= 2; i++) {
+      const stream = '2 w 36 36 523 770 re S\nBT /F1 22 Tf 150 420 Td (TEST PAGE ' + i + ' OF 2) Tj ET\n';
+      objects.push('<< /Length ' + encoder.encode(stream).length + ' >>\nstream\n' + stream + 'endstream');
+    }
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    objects.forEach((obj, i) => { offsets.push(encoder.encode(pdf).length); pdf += (i + 1) + ' 0 obj\n' + obj + '\nendobj\n'; });
+    const start = encoder.encode(pdf).length;
+    pdf += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+    offsets.slice(1).forEach(offset => { pdf += String(offset).padStart(10, '0') + ' 00000 n \n'; });
+    pdf += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF\n';
+    return new Blob([encoder.encode(pdf)], {type:'application/pdf'});
+  }
+  const blob = makePdf();
+  const file = new File([blob], 'print-test.pdf', {type:'application/pdf'});
+  const blobUrl = URL.createObjectURL(blob);
+  const ua = navigator.userAgent;
+  const app = /Line\//i.test(ua) ? 'LINE' : /Instagram/i.test(ua) ? 'Instagram' : /FBAN|FBAV|FB_IAB|FBIOS/i.test(ua) ? 'Facebook' : '其他';
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/i.test(ua);
+  const os = ios ? 'iOS' : android ? 'Android' : '其他';
+  const osMatch = ios ? ua.match(/(?:CPU (?:iPhone )?OS|iPhone OS)\s([\d_]+)/i) : ua.match(/Android\s([\d.]+)/i);
+  const appMatch = app === 'LINE' ? ua.match(/Line\/([\d.]+)/i) : app === 'Instagram' ? ua.match(/Instagram[\s/]([\d.]+)/i) : app === 'Facebook' ? ua.match(/FBAV\/([\d.]+)/i) : null;
+  let canShare = '不存在';
+  if (typeof navigator.canShare === 'function') { try { canShare = String(navigator.canShare({files:[file]})); } catch (e) { canShare = e.name + ': ' + e.message; } }
+  const env = 'App 偵測：' + app + '\n系統偵測：' + os + '\n系統版本偵測：' + (osMatch ? osMatch[1].replace(/_/g,'.') : '未顯示') + '\nApp 版本偵測：' + (appMatch ? appMatch[1] : '未顯示') + '\ntypeof navigator.share：' + typeof navigator.share + '\nnavigator.canShare({files:[file]})：' + canShare + '\nisSecureContext：' + String(window.isSecureContext);
+  document.getElementById('environment').textContent = env;
+  const tests = [
+    {id:1,title:'分享 PDF 檔',note:canShare !== 'true' ? '此環境回報不支援。仍可點擊測試。' : ''},
+    {id:2,title:'在新視窗預覽 PDF',note:'請觀察新視窗或分頁。'},
+    {id:4,title:'下載 PDF',note:'請查看是否出現下載或預覽。'},
+    {id:5,title:'系統列印',note:'列印的是簡單測試頁。'},
+    {id:6,title:'LINE 外部開啟',note:'開啟目前網址的外部瀏覽器連結。',hidden:app !== 'LINE' || new URL(location.href).searchParams.has('openExternalBrowser')},
+    {id:3,title:'在同一頁預覽 PDF',note:'請最後測試。離開後須按返回；若頁面沒有還原，結果會消失。'}
+  ];
+  const choices = ['看到列印選項','只看到分享或預覽，沒有列印','沒反應','出現錯誤','沒測'];
+  const states = {};
+  const cards = document.getElementById('cards');
+  const report = document.getElementById('report');
+  function updateReport() {
+    report.value = 'PDF 列印路徑測試\n日期：' + new Date().toLocaleString('zh-TW') + '\n' + env + '\n\n' + tests.map(t => t.id + ' ' + t.title + '：' + (t.hidden ? '未顯示' : states[t.id].outcome + '；看到：' + states[t.id].seen)).join('\n');
+  }
+  function outcome(id, value) { states[id].outcome = value; document.getElementById('outcome-' + id).textContent = value; updateReport(); }
+  tests.forEach(t => {
+    if (t.hidden) return;
+    states[t.id] = {outcome:'尚未測試',seen:'沒測'};
+    const card = document.createElement('section'); card.className = 'card';
+    const heading = document.createElement('h2'); heading.textContent = t.id + ' ' + t.title; card.appendChild(heading);
+    const note = document.createElement('p'); note.textContent = t.note; card.appendChild(note);
+    let action;
+    if (t.id === 6) { action = document.createElement('a'); const url = new URL(location.href); url.searchParams.set('openExternalBrowser','1'); action.href = url.href; action.className = 'external'; }
+    else { action = document.createElement('button'); action.type = 'button'; }
+    action.textContent = t.title; card.appendChild(action);
+    const status = document.createElement('p'); status.id = 'outcome-' + t.id; status.setAttribute('aria-live','polite'); status.textContent = '尚未測試'; card.appendChild(status);
+    const field = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = '你看到什麼？'; field.appendChild(legend);
+    choices.forEach(choice => { const label = document.createElement('label'); label.className = 'choice'; const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'seen-' + t.id; radio.value = choice; radio.checked = choice === '沒測'; radio.addEventListener('change', () => { states[t.id].seen = choice; updateReport(); }); label.append(radio, document.createTextNode(choice)); field.appendChild(label); });
+    card.appendChild(field); cards.appendChild(card);
+    action.addEventListener('click', () => {
+      try {
+        if (t.id === 1) {
+          if (typeof navigator.share !== 'function') { outcome(1, 'navigator.share 不存在'); return; }
+          navigator.share({files:[file]}).then(() => outcome(1, 'share 完成'), e => outcome(1, e.name === 'AbortError' ? 'AbortError 使用者取消' : e.name + '：' + e.message));
+        } else if (t.id === 2) { const win = window.open(blobUrl, '_blank'); outcome(2, win ? 'window.open 回傳視窗物件' : 'window.open 回傳 null'); }
+        else if (t.id === 3) { outcome(3, '呼叫 location.assign'); location.assign(blobUrl); }
+        else if (t.id === 4) { const a = document.createElement('a'); a.href = blobUrl; a.download = 'print-test.pdf'; document.body.appendChild(a); a.click(); a.remove(); outcome(4, '已觸發下載連結'); }
+        else if (t.id === 5) { outcome(5, '呼叫 print；afterprint 尚未觸發'); window.print(); setTimeout(() => { if (states[5].outcome === '呼叫 print；afterprint 尚未觸發') outcome(5, 'afterprint 沒有觸發（等待 3 秒）'); }, 3000); }
+        else if (t.id === 6) outcome(6, '已點擊外部開啟連結');
+      } catch (e) { outcome(t.id, e.name + '：' + e.message); }
+    });
+  });
+  window.addEventListener('afterprint', () => outcome(5, 'afterprint 有觸發'));
+  window.addEventListener('pageshow', updateReport);
+  document.getElementById('copy').addEventListener('click', async () => {
+    updateReport(); const status = document.getElementById('copy-status');
+    try { if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('clipboard unavailable'); await navigator.clipboard.writeText(report.value); status.textContent = '已複製文字。'; }
+    catch (_) { report.focus(); report.select(); status.textContent = '無法自動複製，文字已選取，請手動複製。'; }
+  });
+  updateReport();
+})();
+</script></body></html>
