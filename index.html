@@ -1,7 +1,7 @@
 ﻿<!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>PDF 列印路徑測試</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f8f4e8;color:#192b22;font:18px/1.55 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:16px}h1{font-size:1.6rem}h2{font-size:1.2rem}section,.card{background:#fffdf6;border:1px solid #9aaa9a;border-radius:8px;padding:16px;margin:16px 0}button,.external{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;background:#174c35;color:white;border:0;border-radius:5px;font:inherit;text-decoration:none;cursor:pointer;max-width:100%}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #ba641a;outline-offset:3px}fieldset{border:0;padding:0;margin:16px 0 0}label.choice{display:flex;align-items:center;min-height:48px;gap:10px}input[type=radio]{width:22px;height:22px;flex:none}textarea{width:100%;min-height:240px;font:16px/1.4 monospace;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.print-sheet{display:none}@media print{body{background:white;color:black}main{display:none}.print-sheet{display:block;padding:20mm;font:18pt sans-serif;border:1px solid black}}
-</style></head><body><main><h1>PDF 列印路徑測試</h1><p>這是測試頁，內容是假的，不會上傳任何資料。</p><p>請依序測試並記錄看到的畫面。測試 3 會離開此頁；請最後測試。按返回時，若瀏覽器沒有還原頁面，結果就會消失。</p><section><h2>環境偵測</h2><pre id="environment"></pre></section><div id="cards"></div><section><h2>測試結果</h2><label for="report">文字報告</label><textarea id="report" readonly></textarea><button id="copy" type="button">複製結果</button><p id="copy-status" aria-live="polite"></p></section></main><div class="print-sheet">系統列印測試頁<br>這是假的測試內容。</div><script>
+</style></head><body><main><h1>PDF 列印路徑測試</h1><p>這是測試頁，內容是假的，不會上傳任何資料。</p><p>這次只需要測第一項「正式練習紙 PDF」。其他項目已測過。測試 3 會離開此頁；請最後測試。按返回時，若瀏覽器沒有還原頁面，結果就會消失。</p><section><h2>環境偵測</h2><pre id="environment"></pre></section><section class="card"><h2>正式練習紙 PDF（4 頁）</h2><p>這是字樹花園產生的練習紙，內容是千字文。請按按鈕，再從選單選「列印」，確認四頁都正確。</p><button id="real" type="button" disabled>準備中…</button><p id="real-status" aria-live="polite"></p></section><div id="cards"></div><section><h2>測試結果</h2><label for="report">文字報告</label><textarea id="report" readonly></textarea><button id="copy" type="button">複製結果</button><p id="copy-status" aria-live="polite"></p></section></main><div class="print-sheet">系統列印測試頁<br>這是假的測試內容。</div><script>
 'use strict';
 (function () {
   const encoder = new TextEncoder();
@@ -89,6 +89,16 @@
     updateReport(); const status = document.getElementById('copy-status');
     try { if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('clipboard unavailable'); await navigator.clipboard.writeText(report.value); status.textContent = '已複製文字。'; }
     catch (_) { report.focus(); report.select(); status.textContent = '無法自動複製，文字已選取，請手動複製。'; }
+  });
+  const real = document.getElementById('real'), realStatus = document.getElementById('real-status');
+  let realFile = null;
+  fetch('worksheet.pdf').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(b => {
+    realFile = new File([b], '國字練習紙.pdf', {type:'application/pdf'});
+    real.disabled = false; real.textContent = '列印或儲存 PDF';
+  }).catch(e => { real.textContent = '載入失敗'; realStatus.textContent = '請重新整理頁面。' + e.message; });
+  real.addEventListener('click', () => {
+    if (typeof navigator.share !== 'function') { realStatus.textContent = '這個瀏覽器不支援分享。'; return; }
+    navigator.share({files:[realFile]}).then(() => { realStatus.textContent = '選單已關閉。'; }, e => { realStatus.textContent = e.name === 'AbortError' ? '選單已關閉。' : e.name + '：' + e.message; });
   });
   updateReport();
 })();
